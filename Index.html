@@ -1,1 +1,121 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sittiya Café</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #fff8ef;
+      color: #493326;
+    }
+    header {
+      background: #493326;
+      color: white;
+      text-align: center;
+      padding: 28px 15px;
+    }
+    header h1 { margin: 0; font-size: 32px; }
+    .welcome { text-align: center; padding: 25px 12px; }
+    .menu {
+      display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+      gap: 16px;
+      padding: 15px;
+      max-width: 900px;
+      margin: auto;
+    }
+    .item {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px #0001;
+    }
+    .item h3 { margin-top: 0; }
+    .price { color: #9b623b; font-weight: bold; }
+    footer {
+      text-align: center;
+      padding: 20px;
+      background: #493326;
+      color: white;
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>☕ Sittiya Café</h1>
+    <p>Good Food, Great Coffee, Happy Moments.</p>
+  </header>
+
+  <section class="welcome">
+    <h2>Welcome to Sittiya Café!</h2>
+    <p>Discover your favorite food and drinks.</p>
+  </section>
+
+  <h2 style="text-align:center">Our Menu</h2>
+  <main class="menu" id="menu">
+    Loading menu...
+  </main>
+
+  <footer>
+    <p>© 2026 Sittiya Café</p>
+  </footer>
+
+  <script>
+    const SUPABASE_URL = "YOUR_PROJECT_URL";
+    const SUPABASE_KEY = "YOUR_PUBLISHABLE_KEY";
+
+    const db = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    async function loadMenu() {
+      const menu = document.getElementById("menu");
+
+      const { data, error } = await db
+        .from("menu_items")
+        .select("*")
+        .eq("is_available", true)
+        .order("menu_item_id");
+
+      if (error) {
+        menu.textContent = "Unable to load menu. Please try again.";
+        console.error(error);
+        return;
+      }
+
+      if (!data.length) {
+        menu.textContent = "Our menu is currently empty.";
+        return;
+      }
+
+      menu.innerHTML = data.map(item => `
+        <article class="item">
+          <h3>${escapeHTML(item.item_name)}</h3>
+          <p>${escapeHTML(item.description || "")}</p>
+          <p class="price">₱${Number(item.price).toFixed(2)}</p>
+        </article>
+      `).join("");
+    }
+
+    function escapeHTML(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+
+    loadMenu();
+  </script>
+</body>
+</html>
+
