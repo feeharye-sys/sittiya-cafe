@@ -85,8 +85,8 @@
         .order("menu_item_id");
 
       if (error) {
-        menu.textContent = "Unable to load menu. Please try again.";
-        console.error(error);
+        menu.textContent = "Database Error: " + error.message;
+        console.error("Supabase error:", error);
         return;
       }
 
