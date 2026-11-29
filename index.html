@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sittiya Café</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
   <style>
     body {
       margin: 0;
@@ -13,14 +15,21 @@
       background: #fff8ef;
       color: #493326;
     }
+
     header {
       background: #493326;
       color: white;
       text-align: center;
       padding: 28px 15px;
     }
+
     header h1 { margin: 0; font-size: 32px; }
-    .welcome { text-align: center; padding: 25px 12px; }
+
+    .welcome {
+      text-align: center;
+      padding: 25px 12px;
+    }
+
     .menu {
       display: grid;
       grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
@@ -29,14 +38,73 @@
       max-width: 900px;
       margin: auto;
     }
+
     .item {
       background: white;
       padding: 20px;
       border-radius: 12px;
       box-shadow: 0 2px 8px #0001;
     }
+
     .item h3 { margin-top: 0; }
-    .price { color: #9b623b; font-weight: bold; }
+
+    .price {
+      color: #9b623b;
+      font-weight: bold;
+    }
+
+    button {
+      background: #493326;
+      color: white;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+    }
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      margin: 8px 0;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    .cart {
+      max-width: 700px;
+      margin: 30px auto;
+      padding: 20px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px #0001;
+    }
+
+    .cart-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .checkout {
+      width: 100%;
+      margin-top: 15px;
+    }
+
+    #message {
+      text-align: center;
+      padding: 15px;
+      font-weight: bold;
+    }
+
     footer {
       text-align: center;
       padding: 20px;
@@ -46,7 +114,9 @@
     }
   </style>
 </head>
+
 <body>
+
   <header>
     <h1>☕ Sittiya Café</h1>
     <p>Good Food, Great Coffee, Happy Moments.</p>
@@ -58,9 +128,44 @@
   </section>
 
   <h2 style="text-align:center">Our Menu</h2>
+
   <main class="menu" id="menu">
     Loading menu...
   </main>
+
+  <section class="cart" id="cart">
+    <h2>🛒 Your Cart</h2>
+
+    <div id="cartItems">
+      Your cart is empty.
+    </div>
+
+    <h3 id="total">Total: ₱0.00</h3>
+
+    <h2>Customer Information</h2>
+
+    <input
+      type="text"
+      id="customerName"
+      placeholder="Full Name"
+      autocomplete="name"
+    >
+
+    <input
+      type="tel"
+      id="customerPhone"
+      placeholder="Phone Number"
+      autocomplete="tel"
+    >
+
+    <p><strong>Payment:</strong> Cash on Delivery</p>
+
+    <button class="checkout" id="checkoutBtn" onclick="checkout()">
+      Place Order
+    </button>
+
+    <div id="message"></div>
+  </section>
 
   <footer>
     <p>© 2026 Sittiya Café</p>
@@ -75,6 +180,9 @@
       SUPABASE_KEY
     );
 
+    let menuData = [];
+    let cart = {};
+
     async function loadMenu() {
       const menu = document.getElementById("menu");
 
@@ -86,22 +194,152 @@
 
       if (error) {
         menu.textContent = "Database Error: " + error.message;
-        console.error("Supabase error:", error);
+        console.error(error);
         return;
       }
 
-      if (!data.length) {
+      if (!data || data.length === 0) {
         menu.textContent = "Our menu is currently empty.";
         return;
       }
+
+      menuData = data;
 
       menu.innerHTML = data.map(item => `
         <article class="item">
           <h3>${escapeHTML(item.item_name)}</h3>
           <p>${escapeHTML(item.description || "")}</p>
           <p class="price">₱${Number(item.price).toFixed(2)}</p>
+
+          <button onclick="addToCart(${Number(item.menu_item_id)})">
+            Add to Cart
+          </button>
         </article>
       `).join("");
+    }
+
+    function addToCart(id) {
+      const item = menuData.find(
+        x => Number(x.menu_item_id) === Number(id)
+      );
+
+      if (!item) return;
+
+      if (cart[id]) {
+        cart[id].quantity++;
+      } else {
+        cart[id] = {
+          item: item,
+          quantity: 1
+        };
+      }
+
+      renderCart();
+    }
+
+    function changeQuantity(id, amount) {
+      if (!cart[id]) return;
+
+      cart[id].quantity += amount;
+
+      if (cart[id].quantity <= 0) {
+        delete cart[id];
+      }
+
+      renderCart();
+    }
+
+    function renderCart() {
+      const cartItems = document.getElementById("cartItems");
+      const totalElement = document.getElementById("total");
+
+      const entries = Object.values(cart);
+
+      if (entries.length === 0) {
+        cartItems.textContent = "Your cart is empty.";
+        totalElement.textContent = "Total: ₱0.00";
+        return;
+      }
+
+      cartItems.innerHTML = entries.map(entry => `
+        <div class="cart-row">
+          <div>
+            <strong>${escapeHTML(entry.item.item_name)}</strong>
+            <p>₱${Number(entry.item.price).toFixed(2)}</p>
+          </div>
+
+          <div>
+            <button onclick="changeQuantity(${Number(entry.item.menu_item_id)}, -1)">−</button>
+            ${entry.quantity}
+            <button onclick="changeQuantity(${Number(entry.item.menu_item_id)}, 1)">+</button>
+          </div>
+        </div>
+      `).join("");
+
+      const total = entries.reduce(
+        (sum, entry) =>
+          sum + Number(entry.item.price) * entry.quantity,
+        0
+      );
+
+      totalElement.textContent =
+        "Total: ₱" + total.toFixed(2);
+    }
+
+    async function checkout() {
+      const name = document.getElementById("customerName").value.trim();
+      const phone = document.getElementById("customerPhone").value.trim();
+      const message = document.getElementById("message");
+      const button = document.getElementById("checkoutBtn");
+
+      message.textContent = "";
+
+      if (!name || !phone) {
+        message.textContent =
+          "Please enter your name and phone number.";
+        return;
+      }
+
+      if (Object.keys(cart).length === 0) {
+        message.textContent = "Your cart is empty.";
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Submitting order...";
+
+      const items = Object.values(cart).map(entry => ({
+        menu_item_id: Number(entry.item.menu_item_id),
+        quantity: entry.quantity
+      }));
+
+      const { data, error } = await db.rpc(
+        "place_cafe_order",
+        {
+          p_full_name: name,
+          p_phone: phone,
+          p_items: items
+        }
+      );
+
+      button.disabled = false;
+      button.textContent = "Place Order";
+
+      if (error) {
+        message.textContent = "Order failed: " + error.message;
+        console.error(error);
+        return;
+      }
+
+      message.textContent =
+        "Order placed successfully! Order number: " + data +
+        ". Payment: Cash on Delivery.";
+
+      cart = {};
+      renderCart();
+
+      document.getElementById("customerName").value = "";
+      document.getElementById("customerPhone").value = "";
     }
 
     function escapeHTML(value) {
@@ -116,6 +354,6 @@
 
     loadMenu();
   </script>
+
 </body>
 </html>
-
