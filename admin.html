@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sittiya Café Admin</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 body {
   font-family: Arial, sans-serif;
@@ -16,7 +19,7 @@ header {
   background: #493326;
   color: white;
   text-align: center;
-  padding: 25px;
+  padding: 20px;
 }
 main {
   padding: 20px;
@@ -30,52 +33,251 @@ main {
   border-radius: 12px;
   box-shadow: 0 2px 8px #0001;
 }
-h2 { margin-top: 0; }
+input, select {
+  padding: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
 button {
   background: #493326;
   color: white;
   border: none;
   padding: 12px;
   border-radius: 8px;
+  cursor: pointer;
 }
-select {
-  padding: 10px;
-  border-radius: 8px;
+.order {
+  border: 1px solid #eee;
+  padding: 15px;
+  border-radius: 10px;
+  margin: 15px 0;
+}
+.hidden {
+  display: none;
+}
+.small {
+  color: #777;
+  font-size: 14px;
 }
 </style>
 </head>
+
 <body>
 
 <header>
-<h1>☕ Sittiya Café</h1>
-<p>Admin Order Dashboard</p>
+  <h1>☕ Sittiya Café</h1>
+  <p>Admin Order Dashboard</p>
 </header>
 
 <main>
-<div class="card">
-<h2>📋 Order Management</h2>
-<p>Manage customer orders here.</p>
-<p>This dashboard layout is ready.</p>
+
+<div class="card" id="loginCard">
+  <h2>Admin Login</h2>
+  <input type="email" id="email" placeholder="Admin email">
+  <input type="password" id="password" placeholder="Admin password">
+  <button onclick="login()" style="width:100%">Login</button>
+  <p id="loginMessage"></p>
 </div>
 
-<div class="card">
-<h2>Order Status Guide</h2>
-<p>🟡 Pending</p>
-<p>🟠 Preparing</p>
-<p>🟢 Ready</p>
-<p>✅ Completed</p>
-<p>❌ Cancelled</p>
-</div>
+<div id="dashboard" class="hidden">
 
-<div class="card">
-<h2>Admin Dashboard</h2>
-<p>Next, we'll connect this page to your Supabase database.</p>
+  <div class="card">
+    <h2>📋 Order Management</h2>
+    <button onclick="loadOrders()">Refresh Orders</button>
+    <button onclick="logout()" style="background:#a33">Logout</button>
+    <p id="message"></p>
+  </div>
+
+  <div id="ordersList"></div>
+
 </div>
 </main>
 
 <footer style="text-align:center;padding:20px;background:#493326;color:white;">
-© 2026 Sittiya Café
+  © 2026 Sittiya Café
 </footer>
+
+<script>
+const SUPABASE_URL = "https://twbicskujjdcdwgeqboc.supabase.co";
+const SUPABASE_KEY = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
+
+const sb = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+async function login() {
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  const msg = document.getElementById("loginMessage");
+
+  msg.textContent = "Logging in...";
+
+  const { error } = await sb.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
+
+  await checkAdmin();
+}
+
+async function checkAdmin() {
+  const { data: sessionData } = await sb.auth.getSession();
+
+  if (!sessionData.session) {
+    showLogin();
+    return;
+  }
+
+  const { data, error } = await sb.rpc("is_cafe_admin");
+
+  if (error || data !== true) {
+    await sb.auth.signOut();
+    showLogin();
+    document.getElementById("loginMessage").textContent =
+      "This account is not authorized as an admin.";
+    return;
+  }
+
+  document.getElementById("loginCard").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  await loadOrders();
+}
+
+function showLogin() {
+  document.getElementById("loginCard").classList.remove("hidden");
+  document.getElementById("dashboard").classList.add("hidden");
+}
+
+async function loadOrders() {
+  const message = document.getElementById("message");
+  const list = document.getElementById("ordersList");
+
+  message.textContent = "Loading orders...";
+  list.innerHTML = "";
+
+  const { data, error } = await sb
+    .from("orders")
+    .select(`
+      order_id,
+      order_date,
+      status,
+      customers(full_name, phone),
+      order_details(quantity, unit_price, menu_items(item_name))
+    `)
+    .order("order_date", { ascending: false });
+
+  if (error) {
+    message.textContent = "Error loading orders: " + error.message;
+    return;
+  }
+
+  message.textContent = data.length + " order(s) found.";
+
+  if (data.length === 0) {
+    list.innerHTML = "<div class='card'>No orders yet.</div>";
+    return;
+  }
+
+  data.forEach(order => {
+    const customer = order.customers || {};
+    const details = order.order_details || [];
+
+    const total = details.reduce((sum, item) => {
+      return sum + Number(item.unit_price) * Number(item.quantity);
+    }, 0);
+
+    const itemsHTML = details.map(item => {
+      const name = item.menu_items?.item_name || "Menu item";
+      return `<li>${escapeHTML(name)} × ${item.quantity} — ₱${(Number(item.unit_price) * Number(item.quantity)).toFixed(2)}</li>`;
+    }).join("");
+
+    const div = document.createElement("div");
+    div.className = "card order";
+
+    div.innerHTML = `
+      <h2>Order #${order.order_id}</h2>
+
+      <p><strong>Customer:</strong> ${escapeHTML(customer.full_name || "Unknown")}</p>
+      <p><strong>Phone:</strong> ${escapeHTML(customer.phone || "N/A")}</p>
+      <p class="small"><strong>Date:</strong> ${escapeHTML(order.order_date || "")}</p>
+
+      <h3>Items</h3>
+      <ul>${itemsHTML}</ul>
+
+      <h3>Total: ₱${total.toFixed(2)}</h3>
+
+      <p><strong>Status:</strong> ${escapeHTML(order.status || "")}</p>
+
+      <select id="status-${order.order_id}">
+        <option value="Pending">Pending</option>
+        <option value="Preparing">Preparing</option>
+        <option value="Ready">Ready</option>
+        <option value="Completed">Completed</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+
+      <button onclick="updateStatus(${order.order_id})">
+        Update Status
+      </button>
+    `;
+
+    list.appendChild(div);
+
+    const select = document.getElementById("status-" + order.order_id);
+    select.value = order.status;
+  });
+}
+
+async function updateStatus(orderId) {
+  const newStatus = document.getElementById("status-" + orderId).value;
+
+  const { error } = await sb
+    .from("orders")
+    .update({ status: newStatus })
+    .eq("order_id", orderId);
+
+  if (error) {
+    alert("Update failed: " + error.message);
+    return;
+  }
+
+  alert("Order status updated!");
+  await loadOrders();
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  showLogin();
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") {
+    showLogin();
+  }
+});
+
+checkAdmin();
+</script>
 
 </body>
 </html>
